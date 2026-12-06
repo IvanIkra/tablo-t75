@@ -20,6 +20,8 @@ static const uint16_t BACKOFF_S[] = {1, 2, 4, 8, 16, 30};
 static uint8_t backoffIdx = 0;
 static uint32_t lastStatusMs = 0;
 static volatile bool pauseAsked = false, paused = false;
+static volatile bool wifiBackAsked = false;
+static volatile uint32_t lastRxMs = 0;  // anything from the service, a pong too
 
 struct Inbound {
   bool binary;
@@ -80,6 +82,14 @@ static void sendHello() {
   else d["last_crc"] = nullptr;
   d["rssi"] = WiFi.RSSI();
   d["uptime_s"] = millis() / 1000;
+  if (st.dropCause[0]) {
+    JsonObject drop = d["last_drop"].to<JsonObject>();
+    drop["cause"] = st.dropCause;
+    drop["rssi"] = st.dropRssi;
+    drop["down_s"] = (millis() - st.offlineSinceMs) / 1000;
+    drop["wifi_events"] = (uint16_t)(st.wifiLost - st.wifiLostAtDrop);
+    drop["wifi_reason"] = st.wifiReason;
+  }
   sendNow(d);
 }
 
@@ -221,6 +231,7 @@ static void onEvent(WStype_t type, uint8_t *payload, size_t len) {
                     (unsigned)uxTaskGetStackHighWaterMark(nullptr),
                     (unsigned)uxTaskGetStackHighWaterMark(xTaskGetHandle("loopTask")));
       st.connected = true;
+      lastRxMs = millis();
       backoffIdx = 0;
       ws.setReconnectInterval(BACKOFF_S[0] * 1000UL);
       sendHello();
@@ -229,7 +240,16 @@ static void onEvent(WStype_t type, uint8_t *payload, size_t len) {
       break;
     case WStype_DISCONNECTED: {
       if (st.connected) {
-        Serial.println("link: disconnected");
+        // The library gives no reason for a missed pong or a closed socket: tell them
+        // apart by when the service was last heard (three pongs missed take ~30 s).
+        if (WiFi.status() != WL_CONNECTED) strlcpy(st.dropCause, "wifi", sizeof st.dropCause);
+        else if (len) snprintf(st.dropCause, sizeof st.dropCause, "%.*s", (int)len, (const char *)payload);
+        else if (millis() - lastRxMs > 25000) strlcpy(st.dropCause, "no pong", sizeof st.dropCause);
+        else strlcpy(st.dropCause, "closed", sizeof st.dropCause);
+        st.dropRssi = WiFi.RSSI();
+        st.wifiLostAtDrop = st.wifiLost;
+        Serial.printf("link: disconnected (%s, %d dBm, heard %lu s ago)\n", st.dropCause, st.dropRssi,
+                      (unsigned long)(millis() - lastRxMs) / 1000);
         st.offlineSinceMs = millis();
       }
       st.connected = false;
@@ -240,8 +260,13 @@ static void onEvent(WStype_t type, uint8_t *payload, size_t len) {
       linkChanged = true;
       break;
     }
+    case WStype_PING:
+    case WStype_PONG:
+      lastRxMs = millis();
+      break;
     case WStype_TEXT:
     case WStype_BIN: {
+      lastRxMs = millis();
       // The payload is only valid inside this callback: wait for the main loop.
       Inbound in{type == WStype_BIN, payload, len};
       xQueueSend(inbox, &in, portMAX_DELAY);
@@ -262,6 +287,11 @@ static void netTask(void *) {
       }
       vTaskDelay(pdMS_TO_TICKS(20));
       continue;
+    }
+    if (wifiBackAsked) {
+      wifiBackAsked = false;
+      backoffIdx = 0;
+      ws.setReconnectInterval(BACKOFF_S[0] * 1000UL);
     }
     ws.loop();
     char *s;
@@ -307,6 +337,40 @@ void pause() {
   }
 }
 
+// Presses made while the link was down, sent when it is back (§4.2).
+struct Kept {
+  uint8_t id;
+  char press[8];
+  uint32_t seq, atMs;
+};
+static Kept kept[8];
+static uint8_t nKept = 0;
+
+static bool postButton(int id, const char *press, uint32_t seq, bool local, uint32_t lateMs) {
+  JsonDocument d;
+  d["type"] = "button";
+  d["id"] = id;
+  d["press"] = press;
+  d["seq"] = seq;
+  if (local) d["local"] = true;
+  if (lateMs) d["late_ms"] = lateMs;
+  return post(d);
+}
+
+// After the hello: the network task sends that one before it reads the queue.
+static void sendKept() {
+  for (uint8_t i = 0; i < nKept; i++) {
+    Kept &k = kept[i];
+    uint32_t age = millis() - k.atMs;
+    bool sent = age <= KEEP_PRESS_MS && postButton(k.id, k.press, k.seq, false, age);
+    Serial.printf("link: kept button %u %s, %lu ms late\n", k.id, sent ? "sent" : "dropped", (unsigned long)age);
+    if (!sent) buttons::result(k.seq);  // the tile shows no press waiting any more
+  }
+  nKept = 0;
+}
+
+void wifiBack() { wifiBackAsked = true; }
+
 void loop() {
   Inbound in;
   if (xQueueReceive(inbox, &in, 0) == pdTRUE) {
@@ -316,19 +380,26 @@ void loop() {
   }
   if (linkChanged) {
     linkChanged = false;
+    if (st.connected && nKept) sendKept();
     screen::present();
   }
 }
 
-bool sendButton(int id, const char *press, uint32_t seq, bool local) {
-  if (!st.connected) return false;
-  JsonDocument d;
-  d["type"] = "button";
-  d["id"] = id;
-  d["press"] = press;
-  d["seq"] = seq;
-  if (local) d["local"] = true;
-  return post(d);
+Sent sendButton(int id, const char *press, uint32_t seq, bool local) {
+  if (st.connected) return postButton(id, press, seq, local, 0) ? SENT : LOST;
+  // A long outage: presses past their time make room (their tiles turned back by now).
+  uint8_t n = 0;
+  for (uint8_t i = 0; i < nKept; i++)
+    if (millis() - kept[i].atMs <= KEEP_PRESS_MS) kept[n++] = kept[i];
+  nKept = n;
+  if (local || nKept == sizeof kept / sizeof *kept) return LOST;
+  Kept &k = kept[nKept++];
+  k.id = id;
+  strlcpy(k.press, press, sizeof k.press);
+  k.seq = seq;
+  k.atMs = millis();
+  Serial.printf("link: button %d kept until the link is back\n", id);
+  return KEPT;
 }
 
 void overlayClosed(const char *reason) {

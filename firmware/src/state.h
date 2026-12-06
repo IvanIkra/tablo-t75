@@ -6,10 +6,10 @@
 
 // Raise FW_NUMBER for each change worth naming; the commit is added at build time
 // (tools/fw_version.py), so two builds of one number still differ.
-#define FW_NUMBER "0.10"
+#define FW_NUMBER "0.11"
 // What FW_NUMBER changed, a line or two in English: the service shows it on the panel
 // after an update (§5). Write it together with a new FW_NUMBER.
-#define FW_NOTES "A full refresh draws the image onto a clean white screen: brighter background."
+#define FW_NOTES "A press without a link is kept for 30 s and sent when the link is back."
 #ifndef FW_COMMIT
 #define FW_COMMIT "nogit"
 #endif
@@ -62,6 +62,13 @@ struct State {
   uint16_t wifiDrops = 0;  // since the start, for the diagnostics
   bool connected = false;
   uint32_t offlineSinceMs = 0;
+  // The last drop of the link, told to the service in the next hello (§3.1).
+  char dropCause[32] = "";
+  int8_t dropRssi = 0;
+  uint16_t wifiLostAtDrop = 0;  // wifiLost when the link dropped
+  // Wi-Fi events (the core's own count, every failed rejoin too) and the last reason code.
+  volatile uint16_t wifiLost = 0;
+  volatile uint8_t wifiReason = 0;
   bool haveBase = false;
   uint32_t baseCrc = 0;
   uint32_t baseId = 0;

@@ -206,6 +206,12 @@ void setup() {
   screen::present(true);
   buttons::begin();
 
+  // Wi-Fi event task: only counters and a flag for the network task.
+  WiFi.onEvent([](arduino_event_id_t, arduino_event_info_t info) {
+    st.wifiLost++;
+    st.wifiReason = info.wifi_sta_disconnected.reason;
+  }, ARDUINO_EVENT_WIFI_STA_DISCONNECTED);
+  WiFi.onEvent([](arduino_event_id_t, arduino_event_info_t) { svc::wifiBack(); }, ARDUINO_EVENT_WIFI_STA_GOT_IP);
   wifiStart();
   wifiTryMs = millis();
   configTzTime(cfg.tz, cfg.ntp);

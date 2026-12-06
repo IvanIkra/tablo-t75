@@ -15,7 +15,7 @@
 static const uint8_t PINS[8] = {0, 4, 19, 33, 32, 25, 22, 21};
 constexpr uint32_t POLL_MS = 5, DEBOUNCE_MS = 20;
 constexpr uint32_t RESULT_WAIT_MS = 12000;  // no button_result: drop the mark anyway (§4.2)
-constexpr uint32_t OFFLINE_FLASH_MS = 1500;  // service down: flip the tile and back
+constexpr uint32_t OFFLINE_FLASH_MS = 1500;  // a press that went nowhere: flip the tile and back
 
 // Polling runs on a system timer while the main loop is stuck in a panel refresh;
 // edges keep their own time, so the press length is right however late it is handled.
@@ -93,7 +93,12 @@ static void release(uint8_t tile, uint32_t ms) {
   p.flips = p.on ? p.flips + 1 : 1;
   p.on = true;
   p.seq = ++seq;
-  p.untilMs = millis() + (svc::sendButton(id, press, p.seq, false) ? RESULT_WAIT_MS : OFFLINE_FLASH_MS);
+  // A kept press stays drawn until it goes and its answer comes, or it is dropped.
+  switch (svc::sendButton(id, press, p.seq, false)) {
+    case svc::SENT: p.untilMs = millis() + RESULT_WAIT_MS; break;
+    case svc::KEPT: p.untilMs = millis() + svc::KEEP_PRESS_MS + RESULT_WAIT_MS; break;
+    case svc::LOST: p.untilMs = millis() + OFFLINE_FLASH_MS; break;
+  }
 }
 
 namespace buttons {

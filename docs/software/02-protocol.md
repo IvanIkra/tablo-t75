@@ -9,7 +9,7 @@
 - One WebSocket connection: `ws://<service>:8765/ws?device=<id>&token=<token>`. The token goes in the query rather than a header because the browser emulator cannot set headers on a WebSocket.
 - Text messages are JSON with a `type` field. Binary messages are frames only (§3.2).
 - WebSocket-level pings. The board pings every 20 s and drops the link after three missed pongs (about a minute). The service pings every 60 s and waits 30 s for the pong: a 48 KB frame on weak Wi-Fi can hold the board's pong for more than 10 s.
-- Reconnects after pauses of 1, 2, 4, 8, 16, 30, 30… s.
+- Reconnects after pauses of 1, 2, 4, 8, 16, 30, 30… s; once Wi-Fi gets an address again, the pause starts over from 1 s.
 - On connect the board sends `hello` with the CRC of its last frame. The service answers with `config`, `health` and, if the CRC does not match, the current frame (after a new firmware version a greeting comes first, §5).
 
 ### 3.2 Frame (binary message)
@@ -38,8 +38,8 @@
 
 | type | Fields | When |
 |---|---|---|
-| `hello` | `fw`, `notes` (what changed in this version, §5), `device`, `last_crc`, `rssi`, `uptime_s` | After connecting |
-| `button` | `id` 1–8, `press` `short` / `long`, `seq`, `local` (for 8) | A press. Button 8 is sent too, but as an event: its action is built in |
+| `hello` | `fw`, `notes` (what changed in this version, §5), `device`, `last_crc`, `rssi`, `uptime_s`, `last_drop` after a dropped link (`cause`: `wifi` / `no pong` / `closed` / the library's reason, `rssi` at the drop, `down_s`, `wifi_events` while down, `wifi_reason` — the last Wi-Fi disconnect code); the service logs it | After connecting |
+| `button` | `id` 1–8, `press` `short` / `long`, `seq`, `local` (for 8), `late_ms` (a press kept while the link was down) | A press. Button 8 is sent too, but as an event: its action is built in |
 | `overlay_closed` | `reason`: `button` / `ttl` | A full-screen screen closed |
 | `status` | `rssi`, `uptime_s`, `heap`, `partials_since_full`, `ip` | Every 60 s |
 | `frame_ack` | `frame_id` | A frame is shown |
@@ -80,7 +80,7 @@
 2. The service runs the action in HA and waits for `state_changed` of the right entity. The timeout is 10 s: cloud Tuya can be slow.
 3. Success → the service sends a new base frame with the real tile state, then `button_result ok`.
 4. On `button_result` (or after 12 s with no answer) the board removes the local mark and redraws the tile from the base frame. If the command failed, the tile goes back to how it was.
-5. Service unreachable → the board inverts the tile and turns it back after 1.5 s: you can see the press did not go through.
+5. Service unreachable → the board keeps the press (buttons 1–7, up to 8 of them) and sends it with `late_ms` right after the next `hello`, if that comes within 30 s; the tile stays inverted meanwhile. Older presses are dropped and the tile turns back. A press that cannot be kept (the queue is full) flips the tile back after 1.5 s.
 6. A second press before the answer flips the tile back at once, a third flips it again, and so on. Each new base frame that changes the tile takes one flip back, so the tile keeps showing the state the presses ask for; `button_result` for the last press removes the mark. The service runs toggles of one entity one after another, so two quick presses turn it on and off again instead of racing on the same old state.
 
 ---

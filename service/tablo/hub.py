@@ -46,6 +46,7 @@ class Device:
     last_seen: float = field(default_factory=time.time)
     overlay: str | None = None  # "sticky", "welcome" or "timed" while the panel shows a full-screen frame from us
     notes: str | None = None  # what its firmware changed, from hello
+    sent: dict[int, float] = field(default_factory=dict)  # frame id -> monotonic time sent, until its ack
 
 
 class Hub:
@@ -400,7 +401,14 @@ class Hub:
     async def _send(self, dev: Device, message: dict | bytes) -> None:
         try:
             if isinstance(message, bytes):
+                t = time.monotonic()
                 await dev.ws.send_bytes(message)
+                # How long a frame takes to reach the panel and be shown (frame_ack comes after the refresh).
+                frame_id = int.from_bytes(message[8:12], "little")
+                dev.sent[frame_id] = time.monotonic()
+                while len(dev.sent) > 8:
+                    dev.sent.pop(next(iter(dev.sent)))
+                log.info("frame #%s to %s: written in %.1f s", frame_id, dev.id, time.monotonic() - t)
             else:
                 await dev.ws.send_str(json.dumps(message))
         except (ConnectionError, RuntimeError) as e:
@@ -449,6 +457,13 @@ class Hub:
             updated_from = self._fw_update(dev)
             dev.status.update({k: msg[k] for k in ("rssi", "uptime_s") if k in msg})
             self._keep_rssi(dev)
+            drop = msg.get("last_drop")
+            if isinstance(drop, dict):
+                # Why the panel lost the link, as it saw it (§3.1): weak Wi-Fi or something else.
+                dev.status["last_drop"] = drop
+                log.info("device %s was down %s s: %s at %s dBm, Wi-Fi events %s, last Wi-Fi reason %s",
+                         dev.id, drop.get("down_s"), drop.get("cause"), drop.get("rssi"),
+                         drop.get("wifi_events"), drop.get("wifi_reason"))
             await self._send(dev, self.config_message())
             frame = self.base or await self.render_base()
             await self._send(dev, self.health_message())
@@ -464,11 +479,16 @@ class Hub:
             dev.status.update({k: v for k, v in msg.items() if k != "type"})
             self._keep_rssi(dev)
         elif kind == "button":
+            if msg.get("late_ms"):
+                log.info("device %s: button %s pressed while offline, %s ms ago", dev.id, msg.get("id"), msg["late_ms"])
             self._spawn(self._on_button(dev, msg))
         elif kind == "overlay_closed":
             await self._on_overlay_closed(dev, msg.get("reason"))
         elif kind == "frame_ack":
-            log.debug("device %s: %s", dev.id, msg)
+            sent = dev.sent.pop(msg.get("frame_id"), None)
+            if sent is not None:
+                log.info("frame #%s on %s shown %.1f s after it was written", msg.get("frame_id"), dev.id,
+                         time.monotonic() - sent)
         else:
             log.info("device %s: unknown message type %r", dev.id, kind)
 

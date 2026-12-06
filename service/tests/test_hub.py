@@ -308,3 +308,13 @@ async def test_a_change_during_a_render_gives_one_more_render(client, monkeypatc
     hub.schedule_render(0)  # debounced into the same render
     await hub._render_task
     assert calls == 2
+
+
+async def test_hello_tells_why_the_link_dropped(client):
+    ws = await client.ws_connect(WS)
+    drop = {"cause": "no pong", "rssi": -79, "down_s": 19, "wifi_events": 0, "wifi_reason": 0}
+    await ws.send_json({"type": "hello", "fw": "test", "last_crc": None, "last_drop": drop})
+    for _ in range(3):
+        await _recv(ws)
+    resp = await client.get("/api/status", headers=AUTH)
+    assert (await resp.json())["devices"]["test"]["last_drop"] == drop

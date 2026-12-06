@@ -205,6 +205,7 @@ class HomeAssistant:
         old = self.templates.get(template)
         self.templates[template] = value
         if old != value:
+            log.info("Home row: %r -> %r", old, value)
             for listener in self._listeners:
                 listener(f"template:{template}", old, value)
 
