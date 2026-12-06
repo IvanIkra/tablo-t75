@@ -6,10 +6,10 @@
 
 // Raise FW_NUMBER for each change worth naming; the commit is added at build time
 // (tools/fw_version.py), so two builds of one number still differ.
-#define FW_NUMBER "0.11"
+#define FW_NUMBER "0.12"
 // What FW_NUMBER changed, a line or two in English: the service shows it on the panel
 // after an update (§5). Write it together with a new FW_NUMBER.
-#define FW_NOTES "A press without a link is kept for 30 s and sent when the link is back."
+#define FW_NOTES "A long press shows a white frame on a tile that is on."
 #ifndef FW_COMMIT
 #define FW_COMMIT "nogit"
 #endif

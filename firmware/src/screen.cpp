@@ -207,16 +207,27 @@ static Rect tileRect(int i) {
   return {(int16_t)(b.x + i * cfg.tileWidth), (int16_t)(b.y + 2), cfg.tileWidth, (int16_t)(b.h - 2)};
 }
 
-static void spanRow(uint8_t *row, int x0, int x1, bool invert) {
+enum Span : uint8_t { INVERT, BLACK, WHITE };
+
+static void spanRow(uint8_t *row, int x0, int x1, Span how) {
   for (int x = max(x0, 0); x < min(x1, W); x++) {
     uint8_t m = 0x80 >> (x & 7);
-    if (invert) row[x >> 3] ^= m;
-    else row[x >> 3] |= m;
+    if (how == INVERT) row[x >> 3] ^= m;
+    else if (how == BLACK) row[x >> 3] |= m;
+    else row[x >> 3] &= ~m;
   }
 }
 
+// A tile that is on is all black in the base frame (the service fills it); its top
+// middle, 2 px down, is clear of the icon either way.
+static bool tileOn(const Rect &r) {
+  int x = r.x + r.w / 2, y = r.y + 2;
+  return base[y * ROW + (x >> 3)] & 0x80 >> (x & 7);
+}
+
 // A pressed tile is inverted; once the long press threshold passes, it is a 4 px
-// black frame around the base picture instead (§4.1, as the emulator draws it).
+// frame around the base picture instead, white on a tile that is on (§4.1, as the
+// emulator draws it).
 static void markRow(uint8_t *row, int y) {
   for (int i = 0; i < 8; i++) {
     buttons::Mark m = buttons::mark(i);
@@ -224,12 +235,15 @@ static void markRow(uint8_t *row, int y) {
     Rect r = tileRect(i);
     if (y < r.y || y >= r.y + r.h) continue;
     if (m == buttons::INVERTED) {
-      spanRow(row, r.x, r.x + r.w, true);
-    } else if (y < r.y + 4 || y >= r.y + r.h - 4) {
-      spanRow(row, r.x, r.x + r.w, false);
+      spanRow(row, r.x, r.x + r.w, INVERT);
+      continue;
+    }
+    Span frame = tileOn(r) ? WHITE : BLACK;
+    if (y < r.y + 4 || y >= r.y + r.h - 4) {
+      spanRow(row, r.x, r.x + r.w, frame);
     } else {
-      spanRow(row, r.x, r.x + 4, false);
-      spanRow(row, r.x + r.w - 4, r.x + r.w, false);
+      spanRow(row, r.x, r.x + 4, frame);
+      spanRow(row, r.x + r.w - 4, r.x + r.w, frame);
     }
   }
 }

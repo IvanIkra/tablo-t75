@@ -71,7 +71,7 @@
 | 1–7 | An action from HA | Its own action from HA | **In HA** (§8.2) |
 | 8 | Full refresh and a request for a fresh frame | Diagnostics screen for 30 s | Built in |
 
-- Once the long-press threshold passes, the board changes the tile at once (a frame instead of a fill), so it is clear a long press counted even before release.
+- Once the long-press threshold passes, the board changes the tile at once (a 4 px frame instead of a fill: black on a tile that is off, white on one that is on), so it is clear a long press counted even before release.
 - Debounce is 20 ms.
 
 ### 4.2 Instant feedback

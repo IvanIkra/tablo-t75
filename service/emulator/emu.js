@@ -311,16 +311,20 @@ function compose() {
   } else {
     if (st.base) bitsInto(buf, st.base);
     drawFirmwareZones(buf);
+    const held = st.held && st.held.tile != null && !st.held.swallow ? tileRect(st.held.tile) : null;
+    // A tile that is on is all black in the base; its top middle, 2 px down, is clear of the icon.
+    const heldOn = held && buf[(held[1] + 2) * W + held[0] + Math.floor(held[2] / 2)];
     for (const tile of st.pending.keys()) invertRect(buf, tileRect(tile));
-    if (st.held && st.held.tile != null && !st.held.swallow) {
-      const r = tileRect(st.held.tile);
+    if (held) {
+      const r = held;
       if (!st.pending.has(st.held.tile)) invertRect(buf, r);
       if (st.held.long) {
-        // Long press armed: frame instead of fill (§4.1).
+        // Long press armed: frame instead of fill, white on a tile that is on (§4.1).
         const [x, y, w, h] = r;
         invertRect(buf, [x + 4, y + 4, w - 8, h - 8]);
-        fillRect(buf, [x, y, w, 4], 1); fillRect(buf, [x, y + h - 4, w, 4], 1);
-        fillRect(buf, [x, y, 4, h], 1); fillRect(buf, [x + w - 4, y, 4, h], 1);
+        const v = heldOn ? 0 : 1;
+        fillRect(buf, [x, y, w, 4], v); fillRect(buf, [x, y + h - 4, w, 4], v);
+        fillRect(buf, [x, y, 4, h], v); fillRect(buf, [x + w - 4, y, 4, h], v);
       }
     }
   }
