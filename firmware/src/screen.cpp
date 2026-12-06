@@ -102,23 +102,30 @@ static int fillBand(int y, int n) {
 
 // The driver takes 1 = white; frames are 1 = black, hence invert = true, and false in
 // the dark theme, where the panel shows the frame inverted.
-// clean: the whole screen goes black, then white, then the image. The driver's fast
-// full update alone leaves traces on black areas, but the cycle takes 5 s instead of 2:
-// only for a full refresh asked for (button 8, night, HA, start) and after maxPartials.
+// The screen goes blank (white, black in the dark theme) with a full update, then the
+// image is drawn onto it with a partial one: only its own pixels are driven and the
+// background stays as clean as the full update left it. A full update of the image
+// itself flashes every pixel through its inverse and leaves the background dim.
+// clean: the screen goes to the inverse of blank first. The fast full update alone
+// leaves traces on black areas, but the cycle takes 4 s instead of 2: only for a full
+// refresh asked for (button 8, night, HA, start) and after maxPartials.
 static void refreshFull(bool clean) {
   uint32_t t = millis();
+  const uint8_t blank = cfg.dark ? 0x00 : 0xFF;  // the driver takes 1 = white
   if (clean) {
-    epd.writeScreenBuffer(0x00);
-    epd.refresh(false);
-    epd.writeScreenBuffer(0xFF);
+    epd.writeScreenBuffer(~blank);
     epd.refresh(false);
   }
+  epd.writeScreenBuffer(blank);
+  epd.refresh(false);
+  // The controller copies new to old after each update (N2OCP): the blank is now "old",
+  // and the partial update below changes only what differs from it.
   for (int y = 0; y < H; y += BAND) {
     int n = fillBand(y, min(BAND, H - y));
-    epd.writeImageForFullRefresh((const uint8_t *)band, 0, y, W, n, !cfg.dark);
+    epd.writeImage((const uint8_t *)band, 0, y, W, n, !cfg.dark);
   }
-  epd.refresh(false);
-  epd.powerOff();  // writeImageAgain is a no-op in this driver
+  epd.refresh(0, 0, W, H);
+  epd.powerOff();
   powered = false;
   partials = 0;
   lastRefreshMs = millis();

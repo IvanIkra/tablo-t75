@@ -291,3 +291,20 @@ async def test_a_full_size_firmware_image_fits_in_a_request(client):
     image = b"\xe9" + bytes(1_500_000)
     resp = await client.put("/api/firmware", data=image, headers=AUTH)
     assert resp.status == 200
+
+
+async def test_a_change_during_a_render_gives_one_more_render(client, monkeypatch):
+    hub = client.app[HUB]
+    calls = 0
+
+    async def push_base(force=False):
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            hub.schedule_render(0)  # HA changed while this frame was being built or sent
+
+    monkeypatch.setattr(hub, "push_base", push_base)
+    hub.schedule_render(0)
+    hub.schedule_render(0)  # debounced into the same render
+    await hub._render_task
+    assert calls == 2

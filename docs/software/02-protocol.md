@@ -8,7 +8,7 @@
 
 - One WebSocket connection: `ws://<service>:8765/ws?device=<id>&token=<token>`. The token goes in the query rather than a header because the browser emulator cannot set headers on a WebSocket.
 - Text messages are JSON with a `type` field. Binary messages are frames only (§3.2).
-- WebSocket-level ping every 20 s. No traffic for 60 s means the connection is dead.
+- WebSocket-level pings. The board pings every 20 s and drops the link after three missed pongs (about a minute). The service pings every 60 s and waits 30 s for the pong: a 48 KB frame on weak Wi-Fi can hold the board's pong for more than 10 s.
 - Reconnects after pauses of 1, 2, 4, 8, 16, 30, 30… s.
 - On connect the board sends `hello` with the CRC of its last frame. The service answers with `config`, `health` and, if the CRC does not match, the current frame (after a new firmware version a greeting comes first, §5).
 

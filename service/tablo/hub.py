@@ -22,7 +22,10 @@ from .render.canvas import Canvas, pack
 log = logging.getLogger(__name__)
 
 ACTION_TIMEOUT_S = 10
-RENDER_DEBOUNCE_S = 2.0
+RENDER_DEBOUNCE_S = 0.5
+# The service pings every 60 s and gives the pong 30 s: a 48 KB frame on weak Wi-Fi
+# held the pong past 10 s (heartbeat=20) and the link dropped every few minutes.
+WS_HEARTBEAT_S = 60
 HEALTH_INTERVAL_S = 60
 CHANGED_EVENT = "tablo_changed"  # the HA integration reads the status again (§8.1)
 REFETCH = ("infomaster", "ical", "weather")
@@ -71,6 +74,7 @@ class Hub:
         self._frame_id = 0
         self._render_lock = asyncio.Lock()
         self._render_task: asyncio.Task | None = None
+        self._render_dirty = False  # a change since the debounced render took its states
         self._toggle_locks: dict[str, asyncio.Lock] = {}  # by entity: a second press waits for the first (§4.2)
         self._tasks: set[asyncio.Task] = set()
         for h in (ha, real_ha):
@@ -204,13 +208,20 @@ class Hub:
             await self._broadcast_frame(frame)
 
     def schedule_render(self, delay: float = RENDER_DEBOUNCE_S) -> None:
-        """Debounced re-render: many changes within `delay` give one frame (§3.2)."""
+        """Debounced re-render: many changes within `delay` give one frame (§3.2).
+
+        A change that comes while a frame is being rendered or sent gives one more
+        frame after it: it may have missed the state the frame was built from.
+        """
+        self._render_dirty = True
         if self._render_task and not self._render_task.done():
             return
 
         async def run():
-            await asyncio.sleep(delay)
-            await self.push_base()
+            while self._render_dirty:
+                await asyncio.sleep(delay)
+                self._render_dirty = False
+                await self.push_base()
 
         self._render_task = self._spawn(run())
 
@@ -401,7 +412,7 @@ class Hub:
         if request.query.get("token") != self.cfg.device_token:
             raise web.HTTPUnauthorized(text="bad device token")
         device_id = request.query.get("device") or "tablo"
-        ws = web.WebSocketResponse(heartbeat=20, max_msg_size=1 << 20)
+        ws = web.WebSocketResponse(heartbeat=WS_HEARTBEAT_S, max_msg_size=1 << 20)
         await ws.prepare(request)
 
         old = self.devices.get(device_id)

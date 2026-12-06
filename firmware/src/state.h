@@ -6,10 +6,10 @@
 
 // Raise FW_NUMBER for each change worth naming; the commit is added at build time
 // (tools/fw_version.py), so two builds of one number still differ.
-#define FW_NUMBER "0.9"
+#define FW_NUMBER "0.10"
 // What FW_NUMBER changed, a line or two in English: the service shows it on the panel
 // after an update (§5). Write it together with a new FW_NUMBER.
-#define FW_NOTES "A second press before the answer flips the tile back at once."
+#define FW_NOTES "A full refresh draws the image onto a clean white screen: brighter background."
 #ifndef FW_COMMIT
 #define FW_COMMIT "nogit"
 #endif
