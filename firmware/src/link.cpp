@@ -113,6 +113,14 @@ static void onFrame(const uint8_t *data, size_t len) {
     Serial.printf("link: bad frame, %u bytes\n", (unsigned)len);
     return;
   }
+#ifdef TABLO_DEMO
+  // The demo shows its own frames: the service's are only acknowledged.
+  JsonDocument ack;
+  ack["type"] = "frame_ack";
+  ack["frame_id"] = le32(data + 8);
+  post(ack);
+  return;
+#endif
   uint8_t kind = data[5];
   uint16_t ttl = le16(data + 6);
   uint32_t id = le32(data + 8), crc = le32(data + 12);
@@ -197,6 +205,10 @@ static void onText(const uint8_t *data, size_t len) {
   }
   const char *type = doc["type"] | "";
   Serial.printf("link: <- %s\n", type);
+#ifdef TABLO_DEMO
+  // Nothing from the service changes the demo screen: only its health (the icons) and updates.
+  if (strcmp(type, "health") && strcmp(type, "ota")) return;
+#endif
   if (!strcmp(type, "config")) {
     applyConfig(doc.as<JsonObjectConst>());
   } else if (!strcmp(type, "health")) {

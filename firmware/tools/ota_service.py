@@ -44,7 +44,7 @@ def panel(base: str) -> dict | None:
 def main() -> None:
     image = Path(sys.argv[1]).read_bytes()
     base = setting("TABLO_SERVICE").rstrip("/")
-    m = re.search(rb"fw-\d+\.\d+\+(?:[0-9a-f]{7}(?:-dirty)?|nogit)", image)
+    m = re.search(rb"fw-demo-\d+|fw-\d+\.\d+\+(?:[0-9a-f]{7}(?:-dirty)?|nogit)", image)
     want = m.group().decode() if m else None
     before = panel(base)
     print(f"panel: {before['fw'] if before else 'not connected'}, image: {want or '?'}, {len(image)} bytes")

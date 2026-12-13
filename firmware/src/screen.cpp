@@ -53,7 +53,7 @@ static char noticeText[NOTICE_LINES][64];
 static uint32_t overlayUntilMs = 0, diagUntilMs = 0;
 static uint16_t partials = 0;
 static bool powered = false;
-static uint32_t lastRefreshMs = 0;
+static uint32_t lastRefreshMs = 0, partialAtMs = 0, fullAtMs = 0;
 
 namespace screen {
 
@@ -73,6 +73,10 @@ void begin() {
   diagCanvas.resize(W, DIAG_LINE_MAX_H);  // the tallest line; smaller ones reuse the buffer
   if (!shownDram || !frames[1]) {
     Serial.println("screen: no memory for frame buffers");
+#ifdef TABLO_DEMO
+    delay(1000);
+    ESP.restart();  // a restart before the demo is confirmed brings the previous firmware back
+#endif
     for (;;) delay(1000);
   }
   pinMode(PIN_FONT_CS, OUTPUT);
@@ -128,7 +132,7 @@ static void refreshFull(bool clean) {
   epd.powerOff();
   powered = false;
   partials = 0;
-  lastRefreshMs = millis();
+  lastRefreshMs = fullAtMs = millis();
   Serial.printf("screen: full refresh%s %lu ms\n", clean ? ", clean" : "", lastRefreshMs - t);
 }
 
@@ -141,7 +145,7 @@ static void refreshPart(int x, int y, int w, int h) {
   epd.refresh(x, y, w, h);  // writeImagePartAgain is a no-op in this driver
   powered = true;
   partials++;
-  lastRefreshMs = millis();
+  lastRefreshMs = partialAtMs = millis();
   Serial.printf("screen: partial %d,%d %dx%d %lu ms\n", x, y, w, h, lastRefreshMs - t);
 }
 
@@ -234,11 +238,9 @@ static void markRow(uint8_t *row, int y) {
     if (m == buttons::NONE) continue;
     Rect r = tileRect(i);
     if (y < r.y || y >= r.y + r.h) continue;
-    if (m == buttons::INVERTED) {
-      spanRow(row, r.x, r.x + r.w, INVERT);
-      continue;
-    }
-    Span frame = tileOn(r) ? WHITE : BLACK;
+    if (m == buttons::INVERTED || m == buttons::INVERTED_FRAMED) spanRow(row, r.x, r.x + r.w, INVERT);
+    if (m == buttons::INVERTED) continue;
+    Span frame = tileOn(r) != (m == buttons::INVERTED_FRAMED) ? WHITE : BLACK;
     if (y < r.y + 4 || y >= r.y + r.h - 4) {
       spanRow(row, r.x, r.x + r.w, frame);
     } else {
@@ -319,6 +321,8 @@ uint8_t setBase(const uint8_t *payload) {
 
 uint8_t *receiveBuffer() { return frames[1 - baseIdx]; }
 
+void setBaseFlash(const uint8_t *payload) { base = payload; }
+
 void showOverlay(const uint8_t *payload, uint16_t ttl_s) {
   overlay = true;
   diag = false;  // a screen from the service replaces the local one
@@ -352,6 +356,11 @@ void showNotice(const char *title, const char *line1, const char *line2) {
   present();
 }
 
+void endNotice() {
+  notice = false;
+  present();
+}
+
 bool diagActive() { return diag; }
 bool diagExpired() { return diag && (int32_t)(millis() - diagUntilMs) >= 0; }
 
@@ -361,6 +370,8 @@ void endDiag() {
 }
 
 uint16_t partialsSinceFull() { return partials; }
+uint32_t lastPartialMs() { return partialAtMs; }
+uint32_t lastFullMs() { return fullAtMs; }
 
 void loop() {
   if (powered && millis() - lastRefreshMs > POWER_OFF_IDLE_MS) {

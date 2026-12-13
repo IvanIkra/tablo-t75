@@ -1,32 +1,14 @@
 #include "buttons.h"
 
 #include <Arduino.h>
-#include <esp_timer.h>
 
+#include "keys.h"
 #include "link.h"
 #include "screen.h"
 #include "state.h"
 
-// GPIO of buttons 1–8 from the left, each switch to GND, internal pull-ups (§10).
-// No external resistors: 0 is BOOT with R8 on the board (held at reset, the board
-// waits for a flash), 19 is the bus MISO (the chips on it are kept deselected,
-// see screen.cpp), 4 lights the board LED while pressed. GPIO12 is not used: on
-// this board it is shorted to the display DC (14), a press there garbled the panel.
-static const uint8_t PINS[8] = {0, 4, 19, 33, 32, 25, 22, 21};
-constexpr uint32_t POLL_MS = 5, DEBOUNCE_MS = 20;
 constexpr uint32_t RESULT_WAIT_MS = 12000;  // no button_result: drop the mark anyway (§4.2)
 constexpr uint32_t OFFLINE_FLASH_MS = 1500;  // a press that went nowhere: flip the tile and back
-
-// Polling runs on a system timer while the main loop is stuck in a panel refresh;
-// edges keep their own time, so the press length is right however late it is handled.
-// A timer, not a task of its own: a task's stack would come out of the heap that
-// must keep one 48 KB block free for a frame.
-struct Edge {
-  uint8_t tile;
-  bool down;
-  uint32_t ms;
-};
-static QueueHandle_t edges;
 
 struct Held {
   int8_t tile = -1;
@@ -46,23 +28,6 @@ struct Pending {
 static Pending pending[8];
 static uint32_t seq = 0;
 static bool dirty = false;
-
-static void poll(void *) {
-  static bool raw[8], state[8];
-  static uint32_t since[8];
-  uint32_t now = millis();
-  for (int i = 0; i < 8; i++) {
-    bool down = digitalRead(PINS[i]) == LOW;
-    if (down != raw[i]) {
-      raw[i] = down;
-      since[i] = now;
-    } else if (down != state[i] && now - since[i] >= DEBOUNCE_MS) {
-      state[i] = down;
-      Edge e{(uint8_t)i, down, since[i]};
-      xQueueSend(edges, &e, 0);
-    }
-  }
-}
 
 static void release(uint8_t tile, uint32_t ms) {
   const char *press = ms - held.downMs >= cfg.longPressMs ? "long" : "short";
@@ -103,29 +68,20 @@ static void release(uint8_t tile, uint32_t ms) {
 
 namespace buttons {
 
-void begin() {
-  for (uint8_t pin : PINS) pinMode(pin, INPUT_PULLUP);
-  edges = xQueueCreate(16, sizeof(Edge));
-  esp_timer_create_args_t args = {};
-  args.callback = poll;
-  args.name = "buttons";
-  esp_timer_handle_t timer;
-  esp_timer_create(&args, &timer);
-  esp_timer_start_periodic(timer, POLL_MS * 1000);
-}
+void begin() { keys::begin(); }
 
 void loop() {
-  Edge e;
-  while (xQueueReceive(edges, &e, 0) == pdTRUE) {
+  keys::Edge e;
+  while (keys::next(e)) {
     if (e.down) {
-      Serial.printf("button: GPIO %u down\n", PINS[e.tile]);
+      Serial.printf("button: %d down\n", e.key + 1);
       if (held.tile >= 0) continue;  // one at a time
-      held = {(int8_t)e.tile, e.ms, false, screen::overlayActive() || screen::diagActive()};
+      held = {(int8_t)e.key, e.ms, false, screen::overlayActive() || screen::diagActive()};
       // Draw the press now: when the loop was busy, the release is already queued and
       // would send first, so the tile would flip only together with the service's answer.
       if (!held.swallow) screen::present();
-    } else if (e.tile == held.tile) {
-      release(e.tile, e.ms);
+    } else if (e.key == held.tile) {
+      release(e.key, e.ms);
     }
   }
   uint32_t now = millis();

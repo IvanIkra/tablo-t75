@@ -15,6 +15,14 @@
 #endif
 #define FW_VERSION "fw-" FW_NUMBER "+" FW_COMMIT
 
+// The demo build (env:demo, DEMO.md) is named on its own: it is not the next version.
+#ifdef TABLO_DEMO
+#undef FW_NOTES
+#define FW_NOTES "Standalone demo."
+#undef FW_VERSION
+#define FW_VERSION "fw-demo-1"
+#endif
+
 constexpr int W = 800, H = 480, ROW = W / 8;
 constexpr int PAYLOAD = ROW * H;  // 48 000
 constexpr int HEADER = 20;

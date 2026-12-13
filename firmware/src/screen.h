@@ -16,6 +16,9 @@ uint8_t setBase(const uint8_t *payload);
 // Where the next frame is received: the frame buffer that is not the base,
 // HEADER + PAYLOAD + 1 bytes. setBase on a payload in it takes it over without a copy.
 uint8_t *receiveBuffer();
+// The demo's built-in frames: shown from flash as they are, so frames from the service
+// never touch them.
+void setBaseFlash(const uint8_t *payload);
 void zonesChanged();                   // after a config with other zones
 
 void showOverlay(const uint8_t *payload, uint16_t ttl_s);  // full-screen frame, ttl 0 = until a button (§5)
@@ -32,6 +35,10 @@ void endDiag();
 // Always a partial update, never a full one (see present).
 void showNotice(const char *title, const char *line1, const char *line2);
 
+void endNotice();  // the demo takes a question back
+
 uint16_t partialsSinceFull();
+uint32_t lastPartialMs();  // millis() of the last refresh of each kind, 0: none yet
+uint32_t lastFullMs();
 
 }  // namespace screen
