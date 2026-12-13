@@ -205,7 +205,8 @@ demo and real data. More in [`service/README.md`](service/README.md).
 
 The hardware is built and running: the panel lives in its printed enclosure and
 shows live frames, the clock, the status line and all eight keys, with diagnostics,
-OTA updates and the post-update greeting. The firmware is at **fw-0.7**; what's
+OTA updates and the post-update greeting. The firmware is at **fw-0.12**, with a separate
+[standalone demo build](firmware/DEMO.md) for presentations; what's
 left is tuning when the panel switches from partial to full refresh.
 
 ## License

@@ -7,9 +7,10 @@ Tablo T75 firmware. The product and the hardware are described in
 The design is split into parts so you only read what you need. Section numbers §N run
 through all the parts; a reference like "§3.3" points into the matching part.
 
-Status on 31.10.2026: stages 1–8 and 10 are done (deadlines, news, grades and classes
+Status on 14.12.2026: stages 1–8 and 10 are done (deadlines, news, grades and classes
 come from infomaster, §7); the firmware is nearly done (§10): a live panel in its
-enclosure. The hardware is built.
+enclosure. The hardware is built; a board of our own is laid out but not ordered
+([`hardware.md`](hardware.md)).
 
 | Part | Sections |
 |---|---|

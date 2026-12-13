@@ -48,12 +48,14 @@ tablo-t75/
 | 6 | **Weather and home** — done 18.10, tested live with HA | Open-Meteo, the HA subscription, tile states, button actions, the Moonraker integration in HA for the printer, HA scripts for long presses | A long-lived HA token, Moonraker via HACS, scripts in HA |
 | 7 | **HA integration** — done 18.10, tested live (HA 2026.4.4, the service still on the dev machine), [`ha-integration/`](../../ha-integration/README.md) | Button and source settings, triggers, `tablo.*`, QR and messages, the "Tablo · Study" and "Tablo · Personal" to-do lists | Create scripts in HA |
 | 8 | **Deployment** — the service in Docker on the server since 18.10, §12 | Docker on the `server`, memory measured | ssh access |
-| 9 | **Firmware** — since 30.10, nearly done: a live panel in its enclosure, fw-0.7 (§10) | Frames and partial refresh, clock and status, 8 buttons, diagnostics, OTA with an update screen (through the service, espota as the fallback), a greeting after a new version. Left: tune `big_change` and `max_partials` | — |
+| 9 | **Firmware** — since 30.10, nearly done: a live panel in its enclosure, fw-0.12 (§10) | Frames and partial refresh, clock and status, 8 buttons, diagnostics, OTA with an update screen (through the service, espota as the fallback), a greeting after a new version. Left: tune `big_change` and `max_partials` | — |
 | 10 | **Move to infomaster** — done 21.10 (§12) | The infomaster source (API and `tablo.ics`), an "infomaster unreachable" icon, optional events marked; the university app, mail, Telegram, Haiku, grades, the dictionary, the to-do lists and the LLM sensors removed from Tablo | Run infomaster, the token and the feed link |
 
 After each stage the result is visible in the emulator.
 
 Outside the plan, 31.10: sticky messages (§5) — `tablo.show_message` with `sticky`, until a press, a queue, `tablo.clear_messages`, a sensor and the `tablo_message_dismissed` event in HA.
+
+Outside the plan, 14.12: a standalone demo firmware for presentations (§10, [`firmware/DEMO.md`](../../firmware/DEMO.md)); flashed over the air, not yet checked at the panel.
 
 ---
 
