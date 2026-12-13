@@ -62,7 +62,8 @@ def main() -> None:
     while time.time() - sent < WAIT_S:
         time.sleep(3)
         now = panel(base)
-        if now and now["connected_at"] != (before or {}).get("connected_at"):
+        # No "fw" yet: connected, the hello not read.
+        if now and now["fw"] and now["connected_at"] != (before or {}).get("connected_at"):
             if want is None or now["fw"] == want:
                 print(f"panel is back on {now['fw']} after {time.time() - sent:.0f} s")
                 return
